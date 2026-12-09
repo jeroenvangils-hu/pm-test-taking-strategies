@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Toetsstrategieën in digitale kennistoetsen HU</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="site-nav">
+    <img class="site-logo" src="https://www.hu.nl/static/images/hu-logo.svg" alt="Hogeschool Utrecht logo">
+  </div>
+  <div class="hero">
+    <h1>Toetsstrategieën in digitale kennistoetsen HU</h1>
+    <p>Filter, vergelijk en verken strategieen met procesvisualisaties.</p>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Zoekfilters</h2>
+      <p class="muted">Kies een modus. Strategieen en visualisaties worden automatisch bepaald op basis van de modus.</p>
+      {% for error in errors %}
+        <div class="error">{{ error }}</div>
+      {% endfor %}
+      <form method="post">
+        <input type="hidden" name="filter_mode" id="filter_mode" value="{{ filter_mode }}">
+        <input type="hidden" name="active_strategy_tab" id="active_strategy_tab" value="{{ active_strategy_tab or '' }}">
+
+        <div>
+          <label>Filtermodus</label>
+          <div class="mode-tabs">
+            <button class="mode-tab{% if filter_mode == 'algemeen' %} active{% endif %}" type="button" data-filter-mode="algemeen">algemeen</button>
+            <button class="mode-tab{% if filter_mode == 'toets' %} active{% endif %}" type="button" data-filter-mode="toets">toets</button>
+            <button class="mode-tab{% if filter_mode == 'student' %} active{% endif %}" type="button" data-filter-mode="student">student</button>
+          </div>
+        </div>
+
+        <div class="filters-wrapper">
+          <div class="filters-main">
+            <div class="filter-grid">
+              <div id="filter-opleiding">
+                <label>Opleiding</label>
+                <select name="opleiding" id="opleiding_select">
+                  <option value="">Alle opleidingen</option>
+                  {% for row in filter_options.opleiding %}
+                    <option value="{{ row.value }}" {% if filters.opleiding == row.value %}selected{% endif %}>{{ row.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div id="filter-toets">
+                <label>Toets</label>
+                <select name="toets" id="toets_select">
+                  <option value="">Alle toetsen</option>
+                  {% for row in filter_options.toets %}
+                    <option value="{{ row.value }}" {% if filters.toets == row.value %}selected{% endif %}>{{ row.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div id="filter-size">
+                <label>Toetssize</label>
+                <select name="toetssize" id="toetssize_select">
+                  <option value="">Alle</option>
+                  {% for value in filter_options.toetssize %}
+                    <option value="{{ value }}" {% if filters.toetssize == value %}selected{% endif %}>{{ value }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div id="filter-student">
+                <label>Student</label>
+                <select name="student" id="student_select">
+                  <option value="">Alle studenten</option>
+                  {% for value in filter_options.student %}
+                    <option value="{{ value }}" {% if filters.student == value %}selected{% endif %}>{{ value }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div id="filter-toetsfase">
+                <label>Toetsfase</label>
+                <select name="toetsfase" id="toetsfase_select">
+                  <option value="">Alle toetsfasen</option>
+                  {% for value in filter_options.toetsfase %}
+                    <option value="{{ value }}" {% if filters.toetsfase == value|string or filters.toetsfase == value %}selected{% endif %}>{{ value }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="filters-extra">
+            <div class="extra-filters-card">
+              <label class="extra-filter-title">Clustering</label>
+
+              <div class="filter-subgroup">
+                <label class="filter-sublabel">Toetsselectie</label>
+                <div class="radio-group">
+                  <label class="radio-label">
+                    <input type="radio" name="test_selection" value="all" id="test_selection_all" {% if filters.test_selection != 'all_valid' %}checked{% endif %}>
+                    Alle toetsen
+                  </label>
+                  <label class="radio-label">
+                    <input type="radio" name="test_selection" value="all_valid" id="test_selection_valid" {% if filters.test_selection == 'all_valid' %}checked{% endif %}>
+                    Alleen toetsen met validatie-filter
+                  </label>
+                </div>
+              </div>
+
+              <div class="filter-subgroup">
+                <label class="filter-sublabel">Type scoregroep</label>
+                <div class="radio-group">
+                  <label class="radio-label">
+                    <input type="radio" name="score_type" value="score_group_rel" id="score_type_rel" {% if filters.score_type != 'score_group' %}checked{% endif %}>
+                    Relatief
+                  </label>
+                  <label class="radio-label">
+                    <input type="radio" name="score_type" value="score_group" id="score_type_abs" {% if filters.score_type == 'score_group' %}checked{% endif %}>
+                    Absoluut
+                  </label>
+                </div>
+              </div>
+
+              <div class="filter-subgroup">
+                <label class="filter-sublabel">Scoregroepen</label>
+                <div class="checkbox-group" id="score_groups_container">
+                  {% set sel_groups = filters.score_groups if filters.score_groups is not none else ['A', 'B', 'C', 'D', 'E'] %}
+                  <label class="checkbox-label" data-score-group="A">
+                    <input type="checkbox" name="score_groups" value="A" class="score-group-cb" {% if 'A' in sel_groups %}checked{% endif %}>
+                    A
+                  </label>
+                  <label class="checkbox-label" data-score-group="B">
+                    <input type="checkbox" name="score_groups" value="B" class="score-group-cb" {% if 'B' in sel_groups %}checked{% endif %}>
+                    B
+                  </label>
+                  <label class="checkbox-label" data-score-group="C">
+                    <input type="checkbox" name="score_groups" value="C" class="score-group-cb" {% if 'C' in sel_groups %}checked{% endif %}>
+                    C
+                  </label>
+                  <label class="checkbox-label" data-score-group="D">
+                    <input type="checkbox" name="score_groups" value="D" class="score-group-cb" {% if 'D' in sel_groups %}checked{% endif %}>
+                    D
+                  </label>
+                  <label class="checkbox-label" data-score-group="E" id="score_group_label_e">
+                    <input type="checkbox" name="score_groups" value="E" id="score_group_cb_e" class="score-group-cb" {% if 'E' in sel_groups %}checked{% endif %}>
+                    E
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="submit-row">
+          <button type="submit" id="search-button" class="search-button">
+            <span id="search-button-spinner" class="spinner is-hidden" aria-hidden="true"></span>
+            <span id="search-button-label">Ophalen</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    {% if strategy_tabs %}
+      <div class="strategy-tabs">
+        {% for tab in strategy_tabs %}
+          {% set is_active = (active_strategy_tab and tab.key == active_strategy_tab) or (not active_strategy_tab and loop.first) %}
+          <button
+            type="button"
+            class="strategy-tab{% if is_active %} active{% endif %}"
+            data-strategy-tab="{{ tab.key }}"
+          >
+            {{ tab.label }}
+          </button>
+        {% endfor %}
+      </div>
+
+      {% for tab in strategy_tabs %}
+        {% set is_active = (active_strategy_tab and tab.key == active_strategy_tab) or (not active_strategy_tab and loop.first) %}
+        <div
+          class="card strategy-panel{% if not is_active %} is-hidden{% endif %}"
+          data-strategy-panel="{{ tab.key }}"
+          data-loaded="{% if is_active and initial_strategy_result %}true{% else %}false{% endif %}"
+        >
+          {% if is_active and initial_strategy_result %}
+            {% set item = initial_strategy_result %}
+            {% include "strategy_panel.html" %}
+          {% else %}
+            <div class="spinner-text">
+              <span class="spinner" aria-hidden="true"></span>
+              Strategie data & visualisaties worden geladen...
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+</body>
+<script id="filter-options-data" type="application/json">{{ {
+  "toetsen_per_opleiding": filter_options.toetsen_per_opleiding,
+  "studenten_per_toets": filter_options.studenten_per_toets,
+  "toets": filter_options.toets
+} | tojson }}</script>
+<script id="filter-selected-data" type="application/json">{{ {
+  "opleiding": filters.opleiding or "",
+  "toets": filters.toets or "",
+  "student": filters.student or "",
+  "toetsfase": filters.toetsfase or "",
+  "test_selection": filters.test_selection or "all",
+  "score_type": filters.score_type or "score_group_rel",  
+  "score_groups": filters.score_groups if filters.score_groups is not none else ["A", "B", "C", "D", "E"],
+  "mode": filter_mode or "algemeen"
+} | tojson }}</script>
+<script>
+(function () {
+  const modeInput = document.getElementById("filter_mode");
+  const modeTabs = Array.from(document.querySelectorAll("[data-filter-mode]"));
+  const opleidingSelect = document.getElementById("opleiding_select");
+  const toetsSelect = document.getElementById("toets_select");
+  const toetssizeSelect = document.getElementById("toetssize_select");
+  const studentSelect = document.getElementById("student_select");
+  const toetsfaseSelect = document.getElementById("toetsfase_select");
+  const opleidingWrap = document.getElementById("filter-opleiding");
+  const toetsWrap = document.getElementById("filter-toets");
+  const sizeWrap = document.getElementById("filter-size");
+  const studentWrap = document.getElementById("filter-student");
+  const toetsfaseWrap = document.getElementById("filter-toetsfase");
+  const searchButton = document.getElementById("search-button");
+  const searchButtonSpinner = document.getElementById("search-button-spinner");
+  const searchButtonLabel = document.getElementById("search-button-label");
+
+  const filterOptionsData = JSON.parse(document.getElementById("filter-options-data").textContent);
+  const selected = JSON.parse(document.getElementById("filter-selected-data").textContent);
+
+  const toetsenPerOpleiding = filterOptionsData.toetsen_per_opleiding || {};
+  const studentenPerToets = filterOptionsData.studenten_per_toets || {};
+  const allToetsen = filterOptionsData.toets || [];
+
+  function currentMode() {
+    return modeInput.value || "algemeen";
+  }
+
+  function activateModeTab(mode) {
+    modeTabs.forEach((tab) => {
+      if (tab.dataset.filterMode === mode) {
+        tab.classList.add("active");
+      } else {
+        tab.classList.remove("active");
+      }
+    });
+  }
+
+  function setSelectOptions(selectEl, items, placeholder, selectedValue) {
+    selectEl.innerHTML = "";
+    const placeholderOption = document.createElement("option");
+    placeholderOption.value = "";
+    placeholderOption.textContent = placeholder;
+    selectEl.appendChild(placeholderOption);
+
+    items.forEach((item) => {
+      const option = document.createElement("option");
+      if (typeof item === "string") {
+        option.value = item;
+        option.textContent = item;
+      } else {
+        option.value = item.value;
+        option.textContent = item.label;
+      }
+      if (selectedValue && option.value === selectedValue) {
+        option.selected = true;
+      }
+      selectEl.appendChild(option);
+    });
+  }
+
+  function setDisabledState(mode) {
+    const algemeen = mode === "algemeen";
+    const toetsMode = mode === "toets";
+    const student = mode === "student";
+
+    opleidingWrap.style.display = (algemeen || toetsMode || student) ? "block" : "none";
+    sizeWrap.style.display = algemeen ? "block" : "none";
+    toetsWrap.style.display = (toetsMode || student) ? "block" : "none";
+    studentWrap.style.display = student ? "block" : "none";
+    if (toetsfaseWrap) toetsfaseWrap.style.display = "block";
+
+    opleidingSelect.disabled = false;
+    toetsSelect.disabled = algemeen;
+    toetssizeSelect.disabled = !algemeen;
+    studentSelect.disabled = !student;
+    if (toetsfaseSelect) toetsfaseSelect.disabled = false;
+
+    if (algemeen) {
+      toetsSelect.value = "";
+      studentSelect.value = "";
+      return;
+    }
+
+    if (toetsMode) {
+      studentSelect.value = "";
+      return;
+    }
+
+    toetssizeSelect.value = "";
+  }
+
+  function refreshToetsOptions() {
+    const mode = currentMode();
+    const opleidingValue = opleidingSelect.value;
+    const previousToets = toetsSelect.value;
+
+    let toetsItems = [];
+    if (mode === "toets" || mode === "student") {
+      if (opleidingValue) {
+        toetsItems = toetsenPerOpleiding[opleidingValue] || [];
+      } else {
+        toetsItems = allToetsen;
+      }
+      setSelectOptions(toetsSelect, toetsItems, opleidingValue ? "Selecteer toets" : "Alle toetsen", previousToets || selected.toets);
+    } else {
+      setSelectOptions(toetsSelect, [], "Niet van toepassing", "");
+    }
+  }
+
+  function refreshStudentOptions() {
+    const mode = currentMode();
+    const toetsValue = toetsSelect.value;
+    const previousStudent = studentSelect.value;
+
+    if (mode !== "student") {
+      setSelectOptions(studentSelect, [], "Niet van toepassing", "");
+      return;
+    }
+
+    const studentItems = studentenPerToets[toetsValue] || [];
+    setSelectOptions(studentSelect, studentItems, "Selecteer student", previousStudent || selected.student);
+  }
+
+  function refreshAll() {
+    const mode = currentMode();
+    activateModeTab(mode);
+    setDisabledState(mode);
+    refreshToetsOptions();
+    refreshStudentOptions();
+  }
+
+  modeTabs.forEach((tab) => {
+    tab.addEventListener("click", function () {
+      modeInput.value = tab.dataset.filterMode;
+      refreshAll();
+    });
+  });
+
+  opleidingSelect.addEventListener("change", function () {
+    if (currentMode() === "toets" || currentMode() === "student") {
+      refreshToetsOptions();
+      refreshStudentOptions();
+    }
+  });
+  toetsSelect.addEventListener("change", function () {
+    if (currentMode() === "student") {
+      refreshStudentOptions();
+    }
+  });
+
+  modeInput.value = selected.mode;
+  refreshAll();
+
+  const scoreTypeRadios = Array.from(document.querySelectorAll("input[name='score_type']"));
+  const scoreGroupLabelE = document.getElementById("score_group_label_e");
+  const scoreGroupCbE = document.getElementById("score_group_cb_e");
+
+  function getSelectedScoreType() {
+    const checked = document.querySelector("input[name='score_type']:checked");
+    return checked ? checked.value : "score_group_rel";
+  }
+
+  function getSelectedTestSelection() {
+    const checked = document.querySelector("input[name='test_selection']:checked");
+    return checked ? checked.value : "all";
+  }
+
+  function updateScoreGroupVisibility() {
+    const scoreType = getSelectedScoreType();
+    if (scoreType === "score_group") {
+      if (scoreGroupLabelE) scoreGroupLabelE.style.display = "none";
+    } else {
+      if (scoreGroupLabelE) scoreGroupLabelE.style.display = "inline-flex";
+    }
+  }
+
+  scoreTypeRadios.forEach((radio) => {
+    radio.addEventListener("change", function () {
+      const isRel = this.value === "score_group_rel";
+      updateScoreGroupVisibility();
+      if (isRel) {
+        const abcdChecked = ["A", "B", "C", "D"].every((g) => {
+          const cb = document.querySelector(`input[name='score_groups'][value='${g}']`);
+          return cb && cb.checked;
+        });
+        if (abcdChecked && scoreGroupCbE) {
+          scoreGroupCbE.checked = true;
+        }
+      }
+    });
+  });
+
+  updateScoreGroupVisibility();
+
+  if (searchButton && searchButtonSpinner && searchButtonLabel && searchButton.form) {
+    searchButton.form.addEventListener("submit", function () {
+      searchButton.disabled = true;
+      searchButtonSpinner.classList.remove("is-hidden");
+      searchButtonLabel.textContent = "Bezig met ophalen...";
+    });
+  }
+
+  const heuristicsWidgets = Array.from(document.querySelectorAll("[data-heuristics-widget]"));
+
+  function debounce(fn, waitMs) {
+    let timer = null;
+    return function (...args) {
+      if (timer) {
+        window.clearTimeout(timer);
+      }
+      timer = window.setTimeout(() => fn.apply(this, args), waitMs);
+    };
+  }
+
+  async function refreshHeuristicsWidget(widget) {
+    const token = widget.getAttribute("data-heuristics-widget");
+    const slider = widget.querySelector("[data-threshold-slider]");
+    const valueEl = widget.querySelector("[data-threshold-value]");
+    const loadingEl = widget.querySelector("[data-heuristics-loading]");
+    const target = document.querySelector(`[data-heuristics-target="${token}"]`);
+    const warning = document.querySelector(`[data-heuristics-warning="${token}"]`);
+
+    if (!token || !slider || !valueEl || !target || !warning || !loadingEl) {
+      return;
+    }
+
+    const threshold = Number(slider.value);
+    valueEl.textContent = threshold.toFixed(2);
+    loadingEl.classList.remove("is-hidden");
+    slider.disabled = true;
+
+    try {
+      const response = await fetch(`/heuristics-svg/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dependency_threshold: threshold })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      if (payload.svg) {
+        target.innerHTML = payload.svg;
+        initExportSvgButtons(target);
+      }
+
+      if (payload.warning) {
+        warning.textContent = payload.warning;
+        warning.style.display = "block";
+      } else {
+        warning.textContent = "";
+        warning.style.display = "none";
+      }
+    } catch (err) {
+      warning.textContent = `Vernieuwen van heuristics diagram mislukt (${err}).`;
+      warning.style.display = "block";
+    } finally {
+      slider.disabled = false;
+      loadingEl.classList.add("is-hidden");
+    }
+  }
+
+  function setHTMLWithScripts(element, html) {
+    element.innerHTML = html;
+    const scripts = Array.from(element.querySelectorAll("script"));
+    scripts.forEach((oldScript) => {
+      const newScript = document.createElement("script");
+      Array.from(oldScript.attributes).forEach((attr) => {
+        newScript.setAttribute(attr.name, attr.value);
+      });
+      newScript.appendChild(document.createTextNode(oldScript.innerHTML));
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  }
+
+  function initHeuristicsWidgets(scopeEl) {
+    const scope = scopeEl || document;
+    const widgets = Array.from(scope.querySelectorAll("[data-heuristics-widget]"));
+
+    widgets.forEach((widget, index) => {
+      if (widget.dataset.initialized === "true") return;
+      widget.dataset.initialized = "true";
+
+      const slider = widget.querySelector("[data-threshold-slider]");
+      if (!slider) return;
+
+      const debouncedRefresh = debounce(() => refreshHeuristicsWidget(widget), 240);
+      slider.addEventListener("input", debouncedRefresh);
+
+      window.setTimeout(() => {
+        refreshHeuristicsWidget(widget);
+      }, index * 220);
+    });
+  }
+
+  async function refreshPerformanceDfgWidget(widget) {
+    const token = widget.getAttribute("data-performance-dfg-widget");
+    const select = widget.querySelector("[data-aggregation-select]");
+    const loadingEl = widget.querySelector("[data-performance-dfg-loading]");
+    const target = document.querySelector(`[data-performance-dfg-target="${token}"]`);
+    const warning = document.querySelector(`[data-performance-dfg-warning="${token}"]`);
+
+    if (!token || !select || !target || !warning || !loadingEl) {
+      return;
+    }
+
+    const aggregation = select.value;
+    loadingEl.classList.remove("is-hidden");
+    select.disabled = true;
+
+    try {
+      const response = await fetch(`/performance-dfg-svg/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aggregation: aggregation })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      if (payload.svg) {
+        target.innerHTML = payload.svg;
+        initExportSvgButtons(target);
+
+        const card = widget.closest("[data-seq-panel], .visual-card, [data-strategy-panel], .card") || document;
+        initRapidGuessingWidgets(card, true);
+      }
+
+      if (payload.warning) {
+        warning.textContent = payload.warning;
+        warning.style.display = "block";
+      } else {
+        warning.textContent = "";
+        warning.style.display = "none";
+      }
+    } catch (err) {
+      warning.textContent = `Vernieuwen van doorlooptijd diagram mislukt (${err}).`;
+      warning.style.display = "block";
+    } finally {
+      select.disabled = false;
+      loadingEl.classList.add("is-hidden");
+    }
+  }
+
+  function initPerformanceDfgWidgets(scopeEl) {
+    const scope = scopeEl || document;
+    const widgets = Array.from(scope.querySelectorAll("[data-performance-dfg-widget]"));
+
+    widgets.forEach((widget) => {
+      if (widget.dataset.initialized === "true") return;
+      widget.dataset.initialized = "true";
+
+      const select = widget.querySelector("[data-aggregation-select]");
+      if (!select) return;
+
+      select.addEventListener("change", () => refreshPerformanceDfgWidget(widget));
+    });
+  }
+
+  function initSequenceSwitchers(scopeEl) {
+    const scope = scopeEl || document;
+    const switchers = Array.from(scope.querySelectorAll("[data-seq-switcher]"));
+
+    switchers.forEach((switcher) => {
+      if (switcher.dataset.initialized === "true") return;
+      switcher.dataset.initialized = "true";
+
+      const card = switcher.closest(".card, [data-strategy-panel]");
+      if (!card) return;
+
+      const radios = Array.from(switcher.querySelectorAll("input[type='radio'][data-seq-variant]"));
+      const panels = Array.from(card.querySelectorAll("[data-seq-panel]"));
+      const downloadButtons = Array.from(switcher.querySelectorAll("[data-seq-download]"));
+
+      function activateVariant(variantKey) {
+        panels.forEach((panel) => {
+          panel.classList.toggle("is-hidden", panel.dataset.seqPanel !== variantKey);
+        });
+        downloadButtons.forEach((button) => {
+          button.classList.toggle("is-hidden", button.dataset.seqDownload !== variantKey);
+        });
+      }
+
+      radios.forEach((radio) => {
+        radio.addEventListener("change", function () {
+          if (radio.checked) {
+            activateVariant(radio.dataset.seqVariant);
+          }
+        });
+      });
+
+      const checkedRadio = radios.find((radio) => radio.checked);
+      if (checkedRadio) {
+        activateVariant(checkedRadio.dataset.seqVariant);
+      }
+    });
+  }
+
+  function initRapidGuessingWidgets(scopeEl, forceUpdate) {
+    const scope = scopeEl || document;
+    const widgets = Array.from(scope.querySelectorAll("[data-rapid-widget]"));
+
+    widgets.forEach((widget) => {
+      if (widget.dataset.initialized === "true") {
+        if (forceUpdate && typeof widget._updateHighlights === "function") {
+          widget._updateHighlights();
+        }
+        return;
+      }
+      widget.dataset.initialized = "true";
+
+      const nt10Checkbox = widget.querySelector("input[data-rapid-toggle='nt10']");
+      const s3Checkbox = widget.querySelector("input[data-rapid-toggle='3s']");
+
+      let nt10Questions = [];
+      let s3Questions = [];
+
+      try {
+        nt10Questions = JSON.parse(widget.getAttribute("data-rapid-nt10") || "[]").map(String);
+      } catch (e) {
+        nt10Questions = [];
+      }
+
+      try {
+        s3Questions = JSON.parse(widget.getAttribute("data-rapid-3s") || "[]").map(String);
+      } catch (e) {
+        s3Questions = [];
+      }
+
+      const nt10Set = new Set(nt10Questions);
+      const s3Set = new Set(s3Questions);
+
+      let visualContainer = widget.nextElementSibling;
+      while (visualContainer && !visualContainer.classList.contains("visual")) {
+        visualContainer = visualContainer.nextElementSibling;
+      }
+
+      function nodeMatchesSet(label, questionSet) {
+        if (!label || questionSet.size === 0) return false;
+        if (questionSet.has(label)) return true;
+        const parts = label.split(/\s+/);
+        for (const part of parts) {
+          if (questionSet.has(part)) return true;
+        }
+        const numbers = label.match(/\d+/g) || [];
+        for (const num of numbers) {
+          if (questionSet.has(num)) return true;
+        }
+        return false;
+      }
+
+      function updateHighlights() {
+        if (!visualContainer) return;
+        const svgEl = visualContainer.querySelector("svg");
+        if (!svgEl) return;
+
+        const isNt10Active = nt10Checkbox ? nt10Checkbox.checked : false;
+        const is3sActive = s3Checkbox ? s3Checkbox.checked : false;
+
+        const nodes = Array.from(svgEl.querySelectorAll("g.node"));
+        nodes.forEach((node) => {
+          const textEls = Array.from(node.querySelectorAll("text"));
+          if (textEls.length === 0) return;
+          const label = textEls.map(t => t.textContent.trim()).join(" ");
+          const shapes = Array.from(node.querySelectorAll("polygon, ellipse, rect, path"));
+          if (shapes.length === 0) return;
+
+          shapes.forEach((shapeEl) => {
+            if (shapeEl.dataset.origStroke === undefined) {
+              shapeEl.dataset.origStroke = shapeEl.getAttribute("stroke") || "black";
+              shapeEl.dataset.origStrokeWidth = shapeEl.getAttribute("stroke-width") || "1";
+              shapeEl.dataset.origStrokeDash = shapeEl.getAttribute("stroke-dasharray") || "";
+              shapeEl.dataset.origFilter = shapeEl.getAttribute("filter") || "";
+            }
+
+            const matchNt10 = isNt10Active && nodeMatchesSet(label, nt10Set);
+            const match3s = is3sActive && nodeMatchesSet(label, s3Set);
+
+            if (matchNt10 && match3s) {
+              shapeEl.setAttribute("stroke", "#d90429");
+              shapeEl.setAttribute("stroke-width", "4.5");
+              shapeEl.setAttribute("stroke-dasharray", "8,4");
+              shapeEl.setAttribute("filter", "drop-shadow(0 0 3px #0055ff)");
+              shapeEl.style.stroke = "#d90429";
+              shapeEl.style.strokeWidth = "4.5px";
+              shapeEl.style.strokeDasharray = "8,4";
+              shapeEl.style.filter = "drop-shadow(0 0 3px #0055ff)";
+            } else if (matchNt10) {
+              shapeEl.setAttribute("stroke", "#0055ff");
+              shapeEl.setAttribute("stroke-width", "4");
+              shapeEl.removeAttribute("stroke-dasharray");
+              shapeEl.removeAttribute("filter");
+              shapeEl.style.stroke = "#0055ff";
+              shapeEl.style.strokeWidth = "4px";
+              shapeEl.style.strokeDasharray = "";
+              shapeEl.style.filter = "none";
+            } else if (match3s) {
+              shapeEl.setAttribute("stroke", "#d90429");
+              shapeEl.setAttribute("stroke-width", "4");
+              shapeEl.removeAttribute("stroke-dasharray");
+              shapeEl.removeAttribute("filter");
+              shapeEl.style.stroke = "#d90429";
+              shapeEl.style.strokeWidth = "4px";
+              shapeEl.style.strokeDasharray = "";
+              shapeEl.style.filter = "none";
+            } else {
+              shapeEl.setAttribute("stroke", shapeEl.dataset.origStroke);
+              shapeEl.setAttribute("stroke-width", shapeEl.dataset.origStrokeWidth);
+              if (shapeEl.dataset.origStrokeDash) {
+                shapeEl.setAttribute("stroke-dasharray", shapeEl.dataset.origStrokeDash);
+              } else {
+                shapeEl.removeAttribute("stroke-dasharray");
+              }
+              if (shapeEl.dataset.origFilter) {
+                shapeEl.setAttribute("filter", shapeEl.dataset.origFilter);
+              } else {
+                shapeEl.removeAttribute("filter");
+              }
+              shapeEl.style.stroke = "";
+              shapeEl.style.strokeWidth = "";
+              shapeEl.style.strokeDasharray = "";
+              shapeEl.style.filter = "";
+            }
+          });
+        });
+      }
+
+      widget._updateHighlights = updateHighlights;
+      if (nt10Checkbox) nt10Checkbox.addEventListener("change", updateHighlights);
+      if (s3Checkbox) s3Checkbox.addEventListener("change", updateHighlights);
+
+      updateHighlights();
+    });
+  }
+
+  function getActiveFilterSuffix() {
+    const parts = [];
+    const mode = currentMode();
+    const algemeen = mode === "algemeen";
+    const toetsMode = mode === "toets";
+    const student = mode === "student";
+
+    if (opleidingSelect && (algemeen || toetsMode || student)) {
+      const v = (opleidingSelect.value || "").trim();
+      if (v) parts.push(v);
+    }
+    if (toetsSelect && (toetsMode || student)) {
+      const v = (toetsSelect.value || "").trim();
+      if (v) parts.push(v);
+    }
+    if (toetssizeSelect && algemeen) {
+      const v = (toetssizeSelect.value || "").trim();
+      if (v) parts.push(v);
+    }
+    if (studentSelect && student) {
+      const v = (studentSelect.value || "").trim();
+      if (v) parts.push(v);
+    }
+    if (toetsfaseSelect) {
+      const v = (toetsfaseSelect.value || "").trim();
+      if (v) parts.push(v);
+    }
+
+    const currentTestSelection = getSelectedTestSelection();
+    const currentScoreType = getSelectedScoreType();
+    const checkedGroups = Array.from(document.querySelectorAll("input[name='score_groups']:checked"))
+      .map(cb => cb.value)
+      .filter(v => currentScoreType === "score_group_rel" || v !== "E");
+    const allGroups = currentScoreType === "score_group_rel" ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"];
+    if (checkedGroups.length > 0 && checkedGroups.length < allGroups.length) {
+      parts.push(`${currentScoreType}_${checkedGroups.join("")}`);
+    }
+
+    if (parts.length === 0) return "";
+    return "-" + parts.join("-");
+  }
+
+  function initExportSvgButtons(scopeEl) {
+    const scope = scopeEl || document;
+    const exportButtons = Array.from(scope.querySelectorAll("[data-export-svg]"));
+
+    exportButtons.forEach((btn) => {
+      if (btn.dataset.initialized === "true") return;
+      btn.dataset.initialized = "true";
+
+      btn.addEventListener("click", function () {
+        const header = btn.closest(".visual-header");
+        const container = btn.closest("[data-seq-panel], .visual-card, [data-strategy-panel]") || document;
+
+        const titleEl = header ? header.querySelector("h3") : null;
+        const titleText = titleEl ? titleEl.textContent.trim() : "diagram";
+        const baseName = titleText.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        const filterSuffix = getActiveFilterSuffix();
+        const exportBaseName = baseName + filterSuffix;
+        const filename = exportBaseName + ".svg";
+
+        let visualContainer = header ? header.nextElementSibling : null;
+        while (visualContainer && !visualContainer.classList.contains("visual")) {
+          visualContainer = visualContainer.nextElementSibling;
+        }
+        if (!visualContainer) {
+          visualContainer = container.querySelector(".visual, [data-heuristics-target]");
+        }
+
+        if (!visualContainer) {
+          alert("Geen visualisatie container gevonden.");
+          return;
+        }
+
+        const plotlyDiv = visualContainer.querySelector(".plotly-graph-div, div[id^='sequencing-line-']");
+        if (plotlyDiv && window.Plotly) {
+          Plotly.downloadImage(plotlyDiv, {
+            format: "svg",
+            filename: exportBaseName,
+            width: 1200,
+            height: 600
+          });
+          return;
+        }
+
+        const svgEl = visualContainer.querySelector("svg");
+        if (svgEl) {
+          let xml = new XMLSerializer().serializeToString(svgEl);
+          if (!xml.match(/^<svg[^>]+xmlns="http\:\/\/www\.w3\.org\/2000\/svg"/)) {
+            xml = xml.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+          }
+          if (!xml.match(/^<\?xml/)) {
+            xml = '<?xml version="1.0" encoding="utf-8"?>\n' + xml;
+          }
+          const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          return;
+        }
+
+        alert("Visualisatie is nog niet geladen of bevat geen exporteerbaar diagram.");
+      });
+    });
+  }
+
+  function initStrategyTabs() {
+    const tabButtons = Array.from(document.querySelectorAll("[data-strategy-tab]"));
+    const tabPanels = Array.from(document.querySelectorAll("[data-strategy-panel]"));
+    const activeTabInput = document.getElementById("active_strategy_tab");
+
+    if (tabButtons.length === 0) return;
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener("click", async function () {
+        const targetKey = btn.dataset.strategyTab;
+        if (activeTabInput) {
+          activeTabInput.value = targetKey;
+        }
+
+        tabButtons.forEach((b) => b.classList.toggle("active", b === btn));
+        tabPanels.forEach((p) => p.classList.toggle("is-hidden", p.dataset.strategyPanel !== targetKey));
+
+        const activePanel = tabPanels.find((p) => p.dataset.strategyPanel === targetKey);
+        if (!activePanel) return;
+
+        if (activePanel.dataset.loaded === "true") {
+          return;
+        }
+
+        activePanel.innerHTML = '<div class="spinner-text"><span class="spinner" aria-hidden="true"></span>Strategie data & visualisaties worden geladen...</div>';
+
+        const filterMode = modeInput.value || "algemeen";
+        const currentTestSelection = getSelectedTestSelection();
+        const currentScoreType = getSelectedScoreType();
+        const checkedScoreGroups = Array.from(document.querySelectorAll("input[name='score_groups']:checked"))
+          .map((cb) => cb.value)
+          .filter((v) => currentScoreType === "score_group_rel" || v !== "E");
+
+        const filtersPayload = {
+          opleiding: opleidingSelect.value || "",
+          toets: toetsSelect.value || "",
+          toetssize: toetssizeSelect.value || "",
+          student: studentSelect.value || "",
+          toetsfase: toetsfaseSelect ? (toetsfaseSelect.value || "") : "",
+          test_selection: currentTestSelection,
+          score_type: currentScoreType,
+          score_groups: checkedScoreGroups
+        };
+
+        try {
+          const res = await fetch("/api/strategy-data", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              filter_mode: filterMode,
+              filters: filtersPayload,
+              strategy_key: targetKey
+            })
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || `HTTP ${res.status}`);
+          }
+
+          const data = await res.json();
+          if (data.html) {
+            setHTMLWithScripts(activePanel, data.html);
+            activePanel.dataset.loaded = "true";
+
+            initHeuristicsWidgets(activePanel);
+            initPerformanceDfgWidgets(activePanel);
+            initSequenceSwitchers(activePanel);
+            initRapidGuessingWidgets(activePanel);
+            initExportSvgButtons(activePanel);
+          } else if (data.error) {
+            activePanel.innerHTML = `<div class="error">${data.error}</div>`;
+          }
+        } catch (err) {
+          activePanel.innerHTML = `<div class="error">Fout bij ophalen van strategie '${targetKey}': ${err.message}</div>`;
+        }
+      });
+    });
+  }
+
+  initStrategyTabs();
+  initHeuristicsWidgets(document);
+  initPerformanceDfgWidgets(document);
+  initSequenceSwitchers(document);
+  initRapidGuessingWidgets(document);
+  initExportSvgButtons(document);
+
+})();
+</script>
+</html>

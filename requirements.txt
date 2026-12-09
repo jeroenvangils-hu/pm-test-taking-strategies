@@ -1,0 +1,16 @@
+psycopg2-binary>=2.9.12
+python-dotenv
+Flask
+chardet
+pdfplumber
+pandas
+numpy>=2.5.1
+pm4py
+matplotlib
+plotly
+graphviz
+SQLAlchemy>=2.0
+statsmodels
+seaborn
+selenium
+webdriver_manager

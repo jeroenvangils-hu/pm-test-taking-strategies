@@ -1,0 +1,246 @@
+<div class="result-header">
+  <h2 class="result-title">{{ item.title }}</h2>
+  {% if item.download_token %}
+    <a class="button-link" href="/download/{{ item.download_token }}">Download CSV</a>
+  {% endif %}
+</div>
+<div class="meta">
+  <span>Bron: {{ item.source }}</span>
+  <span>Records: {{ item.count }}</span>
+</div>
+
+{% if item.sequence_variants %}
+  {% set seq_group_name = 'sequence-variant-' ~ item.key %}
+  <div class="seq-switch" data-seq-switcher>
+    <div class="seq-radio-group">
+      {% for variant in item.sequence_variants %}
+        <label class="seq-radio">
+          <input
+            type="radio"
+            name="{{ seq_group_name }}"
+            value="{{ variant.key }}"
+            data-seq-variant="{{ variant.key }}"
+            {% if loop.first %}checked{% endif %}
+          >
+          <span>{{ variant.label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <div>
+      {% for variant in item.sequence_variants %}
+        <a class="button-link{% if not loop.first %} is-hidden{% endif %}" data-seq-download="{{ variant.key }}" href="/download/{{ variant.download_token }}">Download CSV</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% for variant in item.sequence_variants %}
+    <div data-seq-panel="{{ variant.key }}"{% if not loop.first %} class="is-hidden"{% endif %}>
+      <div class="meta">
+        <span>Bron: {{ variant.source }}</span>
+        <span>Records: {{ variant.count }}</span>
+      </div>
+
+      {% if variant.queries %}
+      <details>
+        <summary>Toon query</summary>
+        {% for query_item in variant.queries %}
+          <div class="sql-box">-- {{ query_item.source }}
+{{ query_item.sql }}
+
+params = {{ query_item.params }}</div>
+        {% endfor %}
+      </details>
+      {% endif %}
+
+      {% for warning in variant.visual_warnings %}
+        <div class="error">{{ warning }}</div>
+      {% endfor %}
+
+      {% if not variant.visuals and not variant.visual_warnings %}
+        <div class="muted">Geen visualisaties beschikbaar.</div>
+      {% endif %}
+
+      {% for visual in variant.visuals %}
+        <div class="visual-header">
+          <h3>{{ visual.title }}</h3>
+          {% if visual.type != "table" and visual.type != "html_table" and not (visual.type == "html" and "<table" in visual.content) %}
+          <button type="button" class="button-link-secondary" data-export-svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Exporteren als SVG
+          </button>
+          {% endif %}
+        </div>
+
+        {% if visual.rapid_nt10 is defined or visual.rapid_3s is defined %}
+          <div
+            class="rapid-controls"
+            data-rapid-widget
+            data-rapid-nt10="{{ (visual.rapid_nt10 or []) | tojson | forceescape }}"
+            data-rapid-3s="{{ (visual.rapid_3s or []) | tojson | forceescape }}"
+          >
+            <label class="rapid-check-label">
+              <input type="checkbox" data-rapid-toggle="3s">
+              <span class="badge-3s"></span> Rapid guessing volgens 3s (rode border)
+            </label>
+            <label class="rapid-check-label">
+              <input type="checkbox" data-rapid-toggle="nt10">
+              <span class="badge-nt10"></span> Rapid guessing volgens NT10 (blauwe border)
+            </label>
+          </div>
+        {% endif %}
+
+        {% if visual.type == "heuristics" %}
+          <div class="heuristics-controls" data-heuristics-widget="{{ visual.token }}">
+            <label for="heuristics-threshold-{{ visual.token }}">Dependency threshold (slider)</label>
+            <div class="slider-row">
+              <input
+                type="range"
+                id="heuristics-threshold-{{ visual.token }}"
+                min="0"
+                max="1"
+                step="0.01"
+                value="{{ '%.2f'|format(visual.threshold) }}"
+                data-threshold-slider
+              >
+              <span class="slider-value" data-threshold-value>{{ '%.2f'|format(visual.threshold) }}</span>
+            </div>
+            <div class="spinner-text is-hidden" data-heuristics-loading><span class="spinner" aria-hidden="true"></span>Diagram verversen...</div>
+          </div>
+          <div class="visual" data-heuristics-target="{{ visual.token }}">
+            <span class="muted">Diagram wordt geladen...</span>
+          </div>
+          <div class="error" data-heuristics-warning="{{ visual.token }}" style="display:none;"></div>
+        {% elif visual.type == "performance_dfg" %}
+          <div class="performance-dfg-controls" data-performance-dfg-widget="{{ visual.token }}">
+            <label for="performance-aggregation-{{ visual.token }}">Aggregatie duur:</label>
+            <div class="dropdown-row">
+              <select
+                id="performance-aggregation-{{ visual.token }}"
+                data-aggregation-select
+              >
+                <option value="mean" {% if visual.aggregation == 'mean' or visual.aggregation == 'gemiddeld' or visual.aggregation == 'avg' %}selected{% endif %}>Gemiddeld (avg)</option>
+                <option value="sum" {% if visual.aggregation == 'sum' or visual.aggregation == 'som' %}selected{% endif %}>Som (sum)</option>
+              </select>
+            </div>
+            <div class="spinner-text is-hidden" data-performance-dfg-loading><span class="spinner" aria-hidden="true"></span>Diagram verversen...</div>
+          </div>
+          <div class="visual" data-performance-dfg-target="{{ visual.token }}">
+            {% if visual.content %}
+              {{ visual.content | safe }}
+            {% else %}
+              <span class="muted">Diagram wordt geladen...</span>
+            {% endif %}
+          </div>
+          <div class="error" data-performance-dfg-warning="{{ visual.token }}" style="display:none;"></div>
+        {% else %}
+          <div class="visual">
+            {{ visual.content | safe }}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+{% else %}
+
+  {% if item.queries %}
+  <details>
+    <summary>Toon query</summary>
+    {% for query_item in item.queries %}
+      <div class="sql-box">-- {{ query_item.source }}
+{{ query_item.sql }}
+
+params = {{ query_item.params }}</div>
+    {% endfor %}
+  </details>
+  {% endif %}
+
+  {% for warning in item.visual_warnings %}
+    <div class="error">{{ warning }}</div>
+  {% endfor %}
+
+  {% if not item.visuals and not item.visual_warnings %}
+    <div class="muted">Geen visualisaties beschikbaar.</div>
+  {% endif %}
+
+  {% for visual in item.visuals %}
+    <div class="visual-header">
+      <h3>{{ visual.title }}</h3>
+      {% if visual.type != "table" and visual.type != "html_table" and not (visual.type == "html" and "<table" in visual.content) %}
+      <button type="button" class="button-link-secondary" data-export-svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        Exporteren als SVG
+      </button>
+      {% endif %}
+    </div>
+
+    {% if visual.rapid_nt10 is defined or visual.rapid_3s is defined %}
+      <div
+        class="rapid-controls"
+        data-rapid-widget
+        data-rapid-nt10="{{ (visual.rapid_nt10 or []) | tojson | forceescape }}"
+        data-rapid-3s="{{ (visual.rapid_3s or []) | tojson | forceescape }}"
+      >
+        <label class="rapid-check-label">
+          <input type="checkbox" data-rapid-toggle="3s">
+          <span class="badge-3s"></span> Rapid guessing volgens 3s (rode border)
+        </label>
+        <label class="rapid-check-label">
+          <input type="checkbox" data-rapid-toggle="nt10">
+          <span class="badge-nt10"></span> Rapid guessing volgens NT10 (blauwe border)
+        </label>
+
+      </div>
+    {% endif %}
+
+    {% if visual.type == "heuristics" %}
+      <div class="heuristics-controls" data-heuristics-widget="{{ visual.token }}">
+        <label for="heuristics-threshold-{{ visual.token }}">Dependency threshold (slider)</label>
+        <div class="slider-row">
+          <input
+            type="range"
+            id="heuristics-threshold-{{ visual.token }}"
+            min="0"
+            max="1"
+            step="0.01"
+            value="{{ '%.2f'|format(visual.threshold) }}"
+            data-threshold-slider
+          >
+          <span class="slider-value" data-threshold-value>{{ '%.2f'|format(visual.threshold) }}</span>
+        </div>
+        <div class="spinner-text is-hidden" data-heuristics-loading><span class="spinner" aria-hidden="true"></span>Diagram verversen...</div>
+      </div>
+      <div class="visual" data-heuristics-target="{{ visual.token }}">
+        <span class="muted">Diagram wordt geladen...</span>
+      </div>
+      <div class="error" data-heuristics-warning="{{ visual.token }}" style="display:none;"></div>
+    {% elif visual.type == "performance_dfg" %}
+      <div class="performance-dfg-controls" data-performance-dfg-widget="{{ visual.token }}">
+        <label for="performance-aggregation-{{ visual.token }}">Aggregatie duur:</label>
+        <div class="dropdown-row">
+          <select
+            id="performance-aggregation-{{ visual.token }}"
+            data-aggregation-select
+          >
+            <option value="mean" {% if visual.aggregation == 'mean' or visual.aggregation == 'gemiddeld' or visual.aggregation == 'avg' %}selected{% endif %}>Gemiddeld (avg)</option>
+            <option value="sum" {% if visual.aggregation == 'sum' or visual.aggregation == 'som' %}selected{% endif %}>Som (sum)</option>
+          </select>
+        </div>
+        <div class="spinner-text is-hidden" data-performance-dfg-loading><span class="spinner" aria-hidden="true"></span>Diagram verversen...</div>
+      </div>
+      <div class="visual" data-performance-dfg-target="{{ visual.token }}">
+        {% if visual.content %}
+          {{ visual.content | safe }}
+        {% else %}
+          <span class="muted">Diagram wordt geladen...</span>
+        {% endif %}
+      </div>
+      <div class="error" data-performance-dfg-warning="{{ visual.token }}" style="display:none;"></div>
+    {% else %}
+      <div class="visual">
+        {{ visual.content | safe }}
+      </div>
+    {% endif %}
+  {% endfor %}
+
+{% endif %}
